@@ -16,6 +16,7 @@ import type {
 	CommandAction,
 	StartAirConditioningConfiguration,
 	StartAuxiliaryHeatingConfiguration,
+	VehicleOperation,
 } from '../api/types';
 import {
 	CHARGING_LIMIT_DEF,
@@ -162,6 +163,8 @@ export function parseCommandState(relativeId: string, value: unknown): ParsedCom
 export interface CommandBodyContext {
 	/** Der zuletzt gepollte Block der Domaene, z.B. `airConditioning`. */
 	block?: Record<string, unknown>;
+	/** The parameters advertised for starting auxiliary heating in the last poll. */
+	auxiliaryHeatingParameters?: readonly VehicleOperation['vehicleDependentParameters'][number][];
 	/**
 	 * S-PIN aus der Instanzkonfiguration.
 	 *
@@ -258,9 +261,17 @@ export function buildCommandBody(command: ParsedCommand, context: CommandBodyCon
 			};
 		}
 		const body: StartAuxiliaryHeatingConfiguration = { spin: context.spin };
-		const target = readTargetTemperature(context.block);
-		if (target) {
-			body.targetTemperature = target;
+		const parameters = context.auxiliaryHeatingParameters;
+		const targetTemperature = readTargetTemperature(context.block);
+		if (targetTemperature && parameters?.some(parameter => parameter?.name === 'targetTemperature')) {
+			body.targetTemperature = targetTemperature;
+		}
+		const startMode = context.block?.startMode;
+		if (
+			(startMode === 'HEATING' || startMode === 'VENTILATION') &&
+			parameters?.some(parameter => parameter?.name === 'startMode')
+		) {
+			body.startMode = startMode;
 		}
 		return { body };
 	}

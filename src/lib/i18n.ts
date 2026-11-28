@@ -651,6 +651,17 @@ const OBJECT_NAME_TRANSLATIONS = {
 		'Тип заряджання',
 		'充电类型',
 	],
+	'Charging error reason': [
+		'Причина ошибки зарядки',
+		'Causa do erro de carregamento',
+		'Oorzaak van de laadfout',
+		'Cause de l’erreur de recharge',
+		'Causa dell’errore di ricarica',
+		'Causa del error de carga',
+		'Przyczyna błędu ładowania',
+		'Причина помилки заряджання',
+		'充电错误原因',
+	],
 	'Plug connection state': [
 		'Состояние подключения зарядного штекера',
 		'Estado de ligação da ficha de carregamento',

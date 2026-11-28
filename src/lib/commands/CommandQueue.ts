@@ -21,7 +21,7 @@ import { ShutdownError } from '../lifecycle';
 import type { ApiError } from '../api/errors';
 import { vehicleErrors, type ApiMeta, type ApiResult, type CommandBody } from '../api/client';
 import { partFromErrorType } from '../api/parts';
-import type { CommandAction, CommandDomain, VehicleResponse } from '../api/types';
+import type { CommandAction, CommandDomain, VehicleOperation, VehicleResponse } from '../api/types';
 import { newestCapturedAt } from '../api/vehicleData';
 import type { VehicleQuota } from '../quota/VehicleQuotaManager';
 import {
@@ -157,6 +157,8 @@ export class CommandQueue {
 	private readonly entries = new Map<string, QueueEntry>();
 	/** Die zuletzt gepollten Bloecke je Fahrzeug, fuer Ist-Vergleich und Koerperbau. */
 	private readonly blocks = new Map<string, Map<string, Record<string, unknown>>>();
+	/** Optional request fields advertised for each vehicle's auxiliary heating start. */
+	private readonly auxiliaryHeatingParameters = new Map<string, VehicleOperation['vehicleDependentParameters']>();
 	/** Domaenen, die das Fahrzeug dauerhaft nicht kann (422 operation-not-supported). */
 	private readonly unsupported = new Set<string>();
 	/** Sollwerte der Requests, die gerade unterwegs sind. */
@@ -248,6 +250,15 @@ export class CommandQueue {
 		const failedParts = new Set<string | undefined>(
 			vehicleErrors(response).map(error => partFromErrorType(error.type)),
 		);
+		const operations = response.vehicle.operations;
+		const parameters = Array.isArray(operations)
+			? operations.find(operation => operation?.name === 'startAuxiliaryHeating')?.vehicleDependentParameters
+			: undefined;
+		if (Array.isArray(parameters) && !failedParts.has('operations')) {
+			this.auxiliaryHeatingParameters.set(vin, parameters);
+		} else {
+			this.auxiliaryHeatingParameters.delete(vin);
+		}
 		const vehicle = response.vehicle as unknown as Record<string, unknown>;
 		const blocks = this.blocks.get(vin) ?? new Map<string, Record<string, unknown>>();
 		// An omitted or removed profile must not remain a writable cached snapshot.
@@ -532,8 +543,10 @@ export class CommandQueue {
 			return;
 		}
 		const { command } = entry;
+		const auxiliaryHeatingParameters = this.auxiliaryHeatingParameters.get(command.vin);
 		const { body, problem } = buildCommandBody(command, {
 			block: this.blocks.get(command.vin)?.get(command.def.part),
+			auxiliaryHeatingParameters,
 			spin: this.spin,
 		});
 		if (problem) {
@@ -623,7 +636,19 @@ export class CommandQueue {
 			return;
 		}
 
-		await this.handleError(key, entry, result.error);
+		const sentVehicleDependentParameters =
+			command.def.domain === 'auxiliary-heating' &&
+			body !== undefined &&
+			('targetTemperature' in body || 'startMode' in body);
+		if (
+			result.error.kind === 'operation-not-supported' &&
+			sentVehicleDependentParameters &&
+			this.auxiliaryHeatingParameters.get(command.vin) === auxiliaryHeatingParameters
+		) {
+			// Discard the rejected snapshot, unless another poll has already refreshed it.
+			this.auxiliaryHeatingParameters.delete(command.vin);
+		}
+		await this.handleError(key, entry, result.error, sentVehicleDependentParameters);
 	}
 
 	/**
@@ -720,11 +745,17 @@ export class CommandQueue {
 	 * @param key Schluessel des Eintrags.
 	 * @param entry Der wartende Befehl.
 	 * @param error Der Fehler aus dem Client.
+	 * @param sentVehicleDependentParameters Whether the request included optional vehicle-dependent fields.
 	 */
-	private async handleError(key: string, entry: QueueEntry, error: ApiError): Promise<void> {
+	private async handleError(
+		key: string,
+		entry: QueueEntry,
+		error: ApiError,
+		sentVehicleDependentParameters: boolean,
+	): Promise<void> {
 		const { command } = entry;
 
-		if (error.kind === 'operation-not-supported') {
+		if (error.kind === 'operation-not-supported' && !sentVehicleDependentParameters) {
 			// Dauerhaft merken: Diese Faehigkeit bekommt das Fahrzeug nicht mehr (E15).
 			this.unsupported.add(key);
 			this.log.error(`${command.name}: ${error.message}`);
@@ -737,7 +768,11 @@ export class CommandQueue {
 			return;
 		}
 
-		if (error.kind === 'operation-disabled' || error.kind === 'operation-not-authorized') {
+		if (
+			error.kind === 'operation-not-supported' ||
+			error.kind === 'operation-disabled' ||
+			error.kind === 'operation-not-authorized'
+		) {
 			this.log.warn(`${command.name}: ${error.message}`);
 			await this.report(command, 'REJECTED_BY_VEHICLE', error.problemType);
 			return;

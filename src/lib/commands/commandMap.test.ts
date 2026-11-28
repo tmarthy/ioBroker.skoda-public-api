@@ -111,5 +111,30 @@ describe('commands/commandMap => Zustands-ID zu Befehl', () => {
 			expect(body).to.equal(undefined);
 			expect(problem).to.contain('S-PIN');
 		});
+
+		it('includes each auxiliary heating setting only when the vehicle advertises it', () => {
+			const command = parseCommandState(`${VIN}.auxiliaryHeating.start`, true)!;
+			const targetTemperature = { value: 21.5, unit: 'CELSIUS' };
+			const block = { targetTemperature, startMode: 'VENTILATION' };
+			const spin = '1234';
+			expect(buildCommandBody(command, { block, spin }).body).to.deep.equal({ spin });
+			expect(buildCommandBody(command, { block, spin, auxiliaryHeatingParameters: [] }).body).to.deep.equal({
+				spin,
+			});
+			expect(
+				buildCommandBody(command, { block, spin, auxiliaryHeatingParameters: [{ name: 'targetTemperature' }] })
+					.body,
+			).to.deep.equal({ spin, targetTemperature });
+			expect(
+				buildCommandBody(command, { block, spin, auxiliaryHeatingParameters: [{ name: 'startMode' }] }).body,
+			).to.deep.equal({ spin, startMode: 'VENTILATION' });
+			expect(
+				buildCommandBody(command, {
+					block: { ...block, startMode: 'FUTURE_MODE' },
+					spin,
+					auxiliaryHeatingParameters: [{ name: 'startMode' }],
+				}).body,
+			).to.deep.equal({ spin });
+		});
 	});
 });

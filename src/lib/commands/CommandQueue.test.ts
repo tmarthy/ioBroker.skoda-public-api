@@ -788,6 +788,17 @@ describe('commands/CommandQueue => Soll-Zustand, Coalescing, TTL', () => {
 			expect(mock.requests.filter(r => r.method === 'POST')).to.have.length(0);
 		});
 
+		it('treats a reported charging error as inactive for the switch', async () => {
+			queue.updateFromResponse(DEFAULT_VIN, {
+				vehicle: {
+					charging: { isVehicleInSavedLocation: false, status: { state: 'CHARGING_ERROR' } },
+				},
+			});
+			await queue.submit(`${DEFAULT_VIN}.charging.enabled`, false);
+			expect(results()).to.deep.equal(['COALESCED']);
+			expect(mock.requests).to.be.empty;
+		});
+
 		for (const state of [undefined, 'UNKNOWN', 'FUTURE_STATE']) {
 			it(`sends a stop switch command for unknown charging state ${state} despite plug data`, async () => {
 				queue.updateFromResponse(DEFAULT_VIN, {
@@ -993,6 +1004,43 @@ describe('commands/CommandQueue => Soll-Zustand, Coalescing, TTL', () => {
 	});
 
 	describe('Ablehnungen des Fahrzeugs', () => {
+		it('keeps auxiliary heating available after a vehicle-dependent parameter is rejected', async () => {
+			const bodies: Array<CommandBody | undefined> = [];
+			const meta = { consumedQuota: true };
+			const targetTemperature = { value: 22, unit: 'CELSIUS' };
+			queue = buildQueue({
+				spin: '1234',
+				client: {
+					sendCommand: (_vin, _domain, _action, body) => {
+						bodies.push(body);
+						if (bodies.length === 1) {
+							const type = 'https://public.api.connect.skoda-auto.cz/problems/operation-not-supported';
+							const error = httpApiError({ status: 422, body: JSON.stringify({ type }) });
+							return Promise.resolve({ ok: false, error, meta });
+						}
+						return Promise.resolve({ ok: true, data: undefined, meta });
+					},
+				},
+			});
+			queue.updateFromResponse(DEFAULT_VIN, {
+				vehicle: {
+					auxiliaryHeating: { state: 'OFF', targetTemperature, startMode: 'HEATING' },
+					operations: [
+						{
+							name: 'startAuxiliaryHeating',
+							vehicleDependentParameters: [{ name: 'targetTemperature' }, { name: 'startMode' }],
+						},
+					],
+				},
+			});
+			await queue.submit(`${DEFAULT_VIN}.auxiliaryHeating.start`, true);
+			expect(results()).to.deep.equal(['REJECTED_BY_VEHICLE']);
+			expect(bodies).to.deep.equal([{ spin: '1234', targetTemperature, startMode: 'HEATING' }]);
+			await queue.submit(`${DEFAULT_VIN}.auxiliaryHeating.start`, true);
+			expect(results()).to.deep.equal(['REJECTED_BY_VEHICLE', 'SENT']);
+			expect(bodies[1]).to.deep.equal({ spin: '1234' });
+		});
+
 		it('merkt sich eine dauerhaft fehlende Faehigkeit', async () => {
 			// Das Fixture ist ein BEV: Standheizung gibt es nicht. Der S-PIN steht,
 			// damit der Befehl ueberhaupt bis zur API kommt.

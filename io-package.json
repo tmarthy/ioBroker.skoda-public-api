@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "skoda-public-api",
-    "version": "0.1.12",
+    "version": "0.1.13",
     "news": {
+      "0.1.13": {
+        "en": "Added MyŠkoda API 1.2.0 charging error diagnostics and vehicle-dependent auxiliary heating parameters.",
+        "de": "Ladefehlerdiagnose und fahrzeugabhängige Standheizungsparameter aus MyŠkoda API 1.2.0 ergänzt.",
+        "ru": "Добавлены диагностика ошибок зарядки и параметры автономного отопителя, зависящие от автомобиля, из MyŠkoda API 1.2.0.",
+        "pt": "Adicionados diagnósticos de erros de carregamento e parâmetros do aquecimento auxiliar específicos do veículo da MyŠkoda API 1.2.0.",
+        "nl": "Diagnose van laadfouten en voertuigafhankelijke parameters voor de standverwarming uit MyŠkoda API 1.2.0 toegevoegd.",
+        "fr": "Ajout du diagnostic des erreurs de recharge et des paramètres du chauffage auxiliaire propres au véhicule de MyŠkoda API 1.2.0.",
+        "it": "Aggiunti la diagnostica degli errori di ricarica e i parametri del riscaldamento ausiliario specifici del veicolo di MyŠkoda API 1.2.0.",
+        "es": "Añadidos el diagnóstico de errores de carga y los parámetros de calefacción auxiliar específicos del vehículo de MyŠkoda API 1.2.0.",
+        "pl": "Dodano diagnostykę błędów ładowania i parametry ogrzewania postojowego zależne od pojazdu z MyŠkoda API 1.2.0.",
+        "uk": "Додано діагностику помилок заряджання та залежні від автомобіля параметри автономного обігрівача з MyŠkoda API 1.2.0.",
+        "zh-cn": "新增 MyŠkoda API 1.2.0 的充电错误诊断和车辆专属辅助加热参数。"
+      },
       "0.1.12": {
         "en": "Added plug connection and lock states with metadata migration; unknown charging states no longer suppress stop commands.",
         "de": "Steckerverbindung und -verriegelung mit Metadatenmigration ergänzt; unbekannte Ladezustände unterdrücken keine Stop-Befehle mehr.",
@@ -80,19 +93,6 @@
         "pl": "Ograniczono aktualności adaptera do siedmiu wpisów obsługiwanych przez generator repozytorium",
         "uk": "Новини адаптера обмежено сімома записами, які підтримує генератор репозиторію",
         "zh-cn": "将适配器新闻限制为仓库构建器支持的七个条目"
-      },
-      "0.1.5": {
-        "en": "Aligned the test workflow and changelog archive with repository checker requirements",
-        "de": "Test-Workflow und Changelog-Archiv an die Anforderungen des Repository-Checkers angepasst",
-        "ru": "Рабочий процесс тестирования и архив журнала изменений приведены в соответствие с требованиями проверки репозитория",
-        "pt": "Fluxo de testes e arquivo do changelog alinhados com os requisitos do verificador do repositório",
-        "nl": "Testworkflow en changelogarchief afgestemd op de vereisten van de repositorychecker",
-        "fr": "Workflow de test et archive du changelog alignés sur les exigences du vérificateur de dépôt",
-        "it": "Flusso di test e archivio del changelog adeguati ai requisiti del controllo repository",
-        "es": "Flujo de pruebas y archivo del historial adaptados a los requisitos del verificador del repositorio",
-        "pl": "Dostosowano proces testowania i archiwum zmian do wymagań kontroli repozytorium",
-        "uk": "Процес тестування та архів змін узгоджено з вимогами перевірки репозиторію",
-        "zh-cn": "使测试工作流和变更日志归档符合仓库检查器要求"
       }
     },
     "titleLang": {

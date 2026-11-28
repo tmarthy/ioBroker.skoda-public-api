@@ -457,6 +457,11 @@ export interface components {
              */
             chargeType?: string;
             /**
+             * @description Cause of the charging error, as the vehicle reports it. Possible values are:   * OFF   * CHARGING_TO_DEPARTURE_TIME_FINISHED   * IMMEDIATELY_CHARGING_FINISHED   * OPTIMISED_CHARGING_FINISHED   * CHARGING_TO_DEPARTURE_TIME_ACTIVE   * IMMEDIATELY_CHARGING_ACTIVE   * OPTIMISED_CHARGING_ACTIVE   * CHARGING_TO_DEPARTURE_TIME_WAITING   * OPTIMISED_CHARGING_WAITING   * NO_GRID_VOLTAGE   * ERROR_LOCK   * ERROR_CHARGING_SYSTEM   * INITIALIZATION_CHARGING_COMMUNICATION   * IMMEDIATELY_OPTIMISED_CHARGING_ACTIVE   * IMMEDIATELY_OPTIMISED_CHARGING_FINISHED   * EMERGENCY_CHARGING   * CHARGING_INTERRUPT_BY_USER   * PLUG_RELEASABLE New values may be added over time, so clients must tolerate values they do not recognize. The field is present only when `state` is `CHARGING_ERROR` and the vehicle reports a cause.
+             * @example ERROR_CHARGING_SYSTEM
+             */
+            chargingErrorReason?: string;
+            /**
              * Format: double
              * @description Rate of charging in kilometers per hour.
              * @example 20.16960863831928
@@ -484,7 +489,7 @@ export interface components {
              */
             remainingTimeToFullyChargedInMinutes?: number;
             /**
-             * @description Charging state, derived from the charging process state and the plug state the vehicle reports, using the same rules as the MyŠkoda app. Possible values are:   * CONNECT_CABLE   * CHARGING   * CONSERVING   * READY_FOR_CHARGING   * DISCHARGING   * CHARGING_INTERRUPTED New values may be added over time, so clients must tolerate values they do not recognize.  The field is omitted when the reported combination has no published name. This happens in everyday situations, for example when the cable is plugged in and unlocked while no charging process runs, or when the vehicle reports its charging status as invalid, for example shortly after a drive. No entry is added to the `errors` list in that case. An omitted state never means the plug was reported as disconnected - a disconnected plug is always reported as `CONNECT_CABLE`. Read `plugConnectionState` to tell whether the cable is plugged in, and treat an omitted state as unknown rather than as any specific state.
+             * @description Charging state, derived from the charging process state and the plug state the vehicle reports, using the same rules as the MyŠkoda app. Possible values are:   * CONNECT_CABLE   * CHARGING   * CONSERVING   * READY_FOR_CHARGING   * DISCHARGING   * CHARGING_INTERRUPTED   * CHARGING_ERROR New values may be added over time, so clients must tolerate values they do not recognize.  `CHARGING_ERROR` means that the vehicle reports a charging error while the cable is not disconnected, for example when a phase of the charging station is switched off during charging. `chargingErrorReason` then tells the cause, if the vehicle reports one.  The field is omitted when the reported combination has no published name. This happens in everyday situations, for example when the cable is plugged in and unlocked while no charging process runs, or when the vehicle reports its charging status as invalid, for example shortly after a drive. No entry is added to the `errors` list in that case. An omitted state never means the plug was reported as disconnected - a disconnected plug is always reported as `CONNECT_CABLE`. Read `plugConnectionState` to tell whether the cable is plugged in, and treat an omitted state as unknown rather than as any specific state.
              * @example READY_FOR_CHARGING
              */
             state?: string;
@@ -715,7 +720,7 @@ export interface components {
             airConditioningWithoutExternalPower?: boolean;
             targetTemperature?: components["schemas"]["TargetTemperature"];
         };
-        /** @description Configuration with details needed for starting auxiliary heating. */
+        /** @description Configuration with details needed for starting auxiliary heating. Some fields can be sent only to a vehicle that supports them; such a field is listed in the `vehicleDependentParameters` of the vehicle's `startAuxiliaryHeating` operation:   * `targetTemperature` - the vehicle can set the target temperature of its auxiliary     heating.   * `startMode` - the vehicle can choose the start mode of its auxiliary heating.  Send such a field only when the list names it. For a vehicle that does not list it, a request with the field is rejected with 422 and the problem type https://public.api.connect.skoda-auto.cz/problems/operation-not-supported; start the auxiliary heating without the field instead. */
         StartAuxiliaryHeatingConfiguration: {
             /**
              * Format: int32
@@ -729,7 +734,7 @@ export interface components {
              */
             spin: string;
             /**
-             * @description Start mode of the auxiliary heating device. Possible values are:   * HEATING   * VENTILATION
+             * @description Start mode of the auxiliary heating device. Send it only when the `startAuxiliaryHeating` operation of the vehicle lists `startMode` in its `vehicleDependentParameters`. Possible values are:   * HEATING   * VENTILATION
              * @example HEATING
              */
             startMode?: string;
@@ -811,6 +816,14 @@ export interface components {
              */
             vin?: string;
         };
+        /** @description A request body field of an operation whose support depends on the vehicle. */
+        VehicleDependentParameter: {
+            /**
+             * @description Name of the request body field. Additional values may be added over time. Possible values are:   * targetTemperature - of `startAuxiliaryHeating`, when the vehicle can set the target     temperature of its auxiliary heating   * startMode - of `startAuxiliaryHeating`, when the vehicle can choose the start mode     of its auxiliary heating
+             * @example targetTemperature
+             */
+            name: string;
+        };
         /** @description Describes a part of the vehicle data that could not be retrieved, is not supported, or is currently disabled. `*_UNSUPPORTED` errors are only reported for parts explicitly requested via the `include` parameter; when `include` is omitted, unsupported parts are simply absent without an error. */
         VehicleError: {
             /**
@@ -831,6 +844,8 @@ export interface components {
              * @example startCharging
              */
             name: string;
+            /** @description Request body fields of the operation whose support depends on the vehicle. A field is listed when the vehicle supports it; send it only then. Fields of the operation that are not vehicle-dependent are never listed and are always accepted. The list is empty when the operation has no such field or the vehicle supports none of them. */
+            vehicleDependentParameters: components["schemas"]["VehicleDependentParameter"][];
         };
         /** @description The vehicle with all available data, and a summary of errors that occurred while the data was gathered. */
         VehicleResponse: {

@@ -760,8 +760,7 @@ export class StateWriter {
 	}
 
 	/**
-	 * Migrates known legacy roles and fills missing plug-state choices after codegen.
-	 * Values, custom labels, native data and unrelated metadata remain unchanged.
+	 * Migrates known legacy roles and adds enum choices introduced by the API.
 	 *
 	 * @param id Relative Objekt-ID inklusive VIN.
 	 * @param path Punktpfad relativ zur VIN.
@@ -773,7 +772,12 @@ export class StateWriter {
 			return;
 		}
 		const patch = legacyRoleMigration(path, existing.common, common) ?? {};
-		if (path === 'charging.status.plugConnectionState' || path === 'charging.status.plugLockState') {
+		if (
+			path === 'charging.status.state' ||
+			path === 'charging.status.chargingErrorReason' ||
+			path === 'charging.status.plugConnectionState' ||
+			path === 'charging.status.plugLockState'
+		) {
 			const states = existing.common.states;
 			// A string refers to an external enum; preserve that explicit user setting.
 			if (typeof states !== 'string' && common.states && typeof common.states !== 'string') {

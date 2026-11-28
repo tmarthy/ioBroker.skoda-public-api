@@ -202,6 +202,46 @@ describe('states/StateWriter => Antwort in den Objektbaum', () => {
 		expect(adapter.val(id)).to.equal('Local draft');
 	});
 
+	it('exposes API 1.2 charging errors and operation parameters on existing vehicles', async () => {
+		const stateId = `${VIN}.charging.status.state`;
+		const reasonId = `${VIN}.charging.status.chargingErrorReason`;
+		const enabledId = `${VIN}.charging.enabled`;
+		await adapter.setObjectNotExistsAsync(stateId, {
+			type: 'state',
+			common: {
+				name: 'My charging state',
+				type: 'string',
+				role: 'text',
+				read: true,
+				write: false,
+				states: { CHARGING: 'My charging label' },
+			},
+			native: {},
+		});
+		await writer.write(VIN, fixture('charging'));
+		const response = fixture('charging');
+		const status = response.vehicle.charging!.status!;
+		status.state = 'CHARGING_ERROR';
+		status.chargingErrorReason = 'NO_GRID_VOLTAGE';
+		response.vehicle.operations = [
+			{ name: 'startAuxiliaryHeating', vehicleDependentParameters: [{ name: 'targetTemperature' }] },
+		];
+		await writer.write(VIN, response);
+		expect(adapter.val(stateId)).to.equal('CHARGING_ERROR');
+		expect(adapter.objects.get(stateId)!.common).to.have.property('name', 'My charging state');
+		expect(adapter.objects.get(stateId)!.common)
+			.to.have.property('states')
+			.that.includes({ CHARGING: 'My charging label', CHARGING_ERROR: 'Charging error' });
+		expect(adapter.states.get(enabledId)).to.include({ val: false, q: 0 });
+		expect(adapter.objects.get(reasonId)!.common).to.include({ role: 'text', read: true, write: false });
+		expect(adapter.states.get(reasonId)).to.include({ val: 'NO_GRID_VOLTAGE', q: 0 });
+		expect(JSON.parse(String(adapter.val(`${VIN}.operations`)))).to.deep.equal(response.vehicle.operations);
+
+		await writer.write(VIN, fixture('charging'));
+		expect(adapter.states.get(enabledId)).to.include({ val: true, q: 0 });
+		expect(adapter.states.get(reasonId)).to.include({ val: 'NO_GRID_VOLTAGE', q: QUALITY_NOT_GOOD });
+	});
+
 	it('migrates diagnostic labels for the system language while keeping status codes and custom metadata', async () => {
 		await writer.writePollingStatus(VIN, { reason: 'QUOTA', nextPollAt: 123 });
 		await writer.writeCommandConfirmation(VIN, {
