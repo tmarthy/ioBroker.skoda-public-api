@@ -202,6 +202,36 @@ describe('states/StateWriter => Antwort in den Objektbaum', () => {
 		expect(adapter.val(id)).to.equal('Local draft');
 	});
 
+	it('makes the advertised charging-current setting writable and revokes it when capability data is unavailable', async () => {
+		const levelId = `${VIN}.charging.settings.maxChargeCurrentAc`;
+		const ampereId = `${VIN}.charging.settings.maxChargeCurrentAcAmpere`;
+		const response = fixture('charging');
+		await writer.write(VIN, response);
+		expect(adapter.objects.get(levelId)?.common).to.include({ write: false });
+		expect(adapter.objects.has(ampereId)).to.equal(false);
+
+		response.vehicle.operations = [
+			{
+				name: 'setChargingCurrent',
+				requiresSpin: false,
+				vehicleDependentParameters: [{ name: 'chargingCurrent' }],
+			},
+		];
+		await writer.write(VIN, response);
+		expect(adapter.objects.get(levelId)?.common).to.include({ write: true });
+		expect(adapter.val(levelId)).to.equal('MAXIMUM');
+
+		response.vehicle.operations[0].vehicleDependentParameters = [{ name: 'maxChargingCurrentAmpere' }];
+		await writer.write(VIN, response);
+		expect(adapter.objects.get(levelId)?.common).to.include({ write: false });
+		expect(adapter.objects.get(ampereId)?.common).to.include({ write: true, type: 'number', unit: 'A' });
+		expect(adapter.states.has(ampereId)).to.equal(false);
+
+		response.errors = [{ type: 'OPERATIONS_UNAVAILABLE', description: 'Temporarily unavailable' }];
+		await writer.write(VIN, response);
+		expect(adapter.objects.get(ampereId)?.common).to.include({ write: false });
+	});
+
 	it('exposes API 1.2 charging errors and operation parameters on existing vehicles', async () => {
 		const stateId = `${VIN}.charging.status.state`;
 		const reasonId = `${VIN}.charging.status.chargingErrorReason`;
@@ -224,7 +254,11 @@ describe('states/StateWriter => Antwort in den Objektbaum', () => {
 		status.state = 'CHARGING_ERROR';
 		status.chargingErrorReason = 'NO_GRID_VOLTAGE';
 		response.vehicle.operations = [
-			{ name: 'startAuxiliaryHeating', vehicleDependentParameters: [{ name: 'targetTemperature' }] },
+			{
+				name: 'startAuxiliaryHeating',
+				requiresSpin: true,
+				vehicleDependentParameters: [{ name: 'targetTemperature' }],
+			},
 		];
 		await writer.write(VIN, response);
 		expect(adapter.val(stateId)).to.equal('CHARGING_ERROR');

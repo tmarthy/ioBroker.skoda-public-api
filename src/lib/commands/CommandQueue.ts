@@ -25,9 +25,11 @@ import type { CommandAction, CommandDomain, VehicleOperation, VehicleResponse } 
 import { newestCapturedAt } from '../api/vehicleData';
 import type { VehicleQuota } from '../quota/VehicleQuotaManager';
 import {
+	CHARGING_CURRENT_DEF,
 	CHARGING_LIMIT_DEF,
 	CHARGING_MODE_DEF,
 	chargingProfileDef,
+	chargingCurrentParameters,
 	COMMAND_DEFS,
 	reportedActivity,
 	type CommandDomainDef,
@@ -159,6 +161,10 @@ export class CommandQueue {
 	private readonly blocks = new Map<string, Map<string, Record<string, unknown>>>();
 	/** Optional request fields advertised for each vehicle's auxiliary heating start. */
 	private readonly auxiliaryHeatingParameters = new Map<string, VehicleOperation['vehicleDependentParameters']>();
+	private readonly chargingCurrent = new Map<
+		string,
+		{ parameters: ReadonlySet<string>; block?: Record<string, unknown> }
+	>();
 	/** Domaenen, die das Fahrzeug dauerhaft nicht kann (422 operation-not-supported). */
 	private readonly unsupported = new Set<string>();
 	/** Sollwerte der Requests, die gerade unterwegs sind. */
@@ -260,6 +266,16 @@ export class CommandQueue {
 			this.auxiliaryHeatingParameters.delete(vin);
 		}
 		const vehicle = response.vehicle as unknown as Record<string, unknown>;
+		const currentParameters = chargingCurrentParameters(response);
+		if (currentParameters.size > 0) {
+			const block = vehicle.charging;
+			this.chargingCurrent.set(vin, {
+				parameters: currentParameters,
+				block: !failedParts.has('charging') && isRecord(block) ? block : undefined,
+			});
+		} else {
+			this.chargingCurrent.delete(vin);
+		}
 		const blocks = this.blocks.get(vin) ?? new Map<string, Record<string, unknown>>();
 		// An omitted or removed profile must not remain a writable cached snapshot.
 		blocks.delete('chargingProfiles');
@@ -271,7 +287,13 @@ export class CommandQueue {
 		if (isRecord(profileBlock)) {
 			blocks.set('chargingProfiles', profileBlock);
 		}
-		for (const def of [...COMMAND_DEFS, CHARGING_LIMIT_DEF, CHARGING_MODE_DEF, ...profileDefs]) {
+		for (const def of [
+			...COMMAND_DEFS,
+			CHARGING_LIMIT_DEF,
+			CHARGING_MODE_DEF,
+			CHARGING_CURRENT_DEF,
+			...profileDefs,
+		]) {
 			const block = vehicle[def.part];
 			if (block !== null && typeof block === 'object') {
 				const typedBlock = block as Record<string, unknown>;
@@ -343,7 +365,11 @@ export class CommandQueue {
 			command.profileBase = profileBase;
 		}
 		const block = this.blocks.get(command.vin)?.get(command.def.part);
-		const validation = buildCommandBody(command, { spin: this.spin, block });
+		const validation = buildCommandBody(command, {
+			spin: this.spin,
+			block,
+			chargingCurrentParameters: this.chargingCurrent.get(command.vin)?.parameters,
+		});
 		if ((command.action === 'limit' || command.def.setting) && validation.problem) {
 			this.log.warn(validation.problem);
 			await this.report(command, 'FAILED');
@@ -382,7 +408,10 @@ export class CommandQueue {
 		let ignoreReported = false;
 		if (waiting && this.now() >= waiting.expiresAt) {
 			this.awaitingState.delete(key);
-			const block = this.blocks.get(command.vin)?.get(command.def.part);
+			const block =
+				command.action === 'current'
+					? this.chargingCurrent.get(command.vin)?.block
+					: this.blocks.get(command.vin)?.get(command.def.part);
 			// Ohne neuere Daten ist der Ist unbekannt, nicht wieder der Wert vor dem POST.
 			if (!block || (newestCapturedAt(block) ?? -Infinity) <= waiting.sentAt) {
 				if (command.def.setting) {
@@ -544,9 +573,11 @@ export class CommandQueue {
 		}
 		const { command } = entry;
 		const auxiliaryHeatingParameters = this.auxiliaryHeatingParameters.get(command.vin);
+		const chargingCurrent = this.chargingCurrent.get(command.vin);
 		const { body, problem } = buildCommandBody(command, {
 			block: this.blocks.get(command.vin)?.get(command.def.part),
 			auxiliaryHeatingParameters,
+			chargingCurrentParameters: chargingCurrent?.parameters,
 			spin: this.spin,
 		});
 		if (problem) {
@@ -648,7 +679,15 @@ export class CommandQueue {
 			// Discard the rejected snapshot, unless another poll has already refreshed it.
 			this.auxiliaryHeatingParameters.delete(command.vin);
 		}
-		await this.handleError(key, entry, result.error, sentVehicleDependentParameters);
+		const changingCurrent = command.action === 'current';
+		if (
+			changingCurrent &&
+			result.error.kind === 'operation-not-supported' &&
+			this.chargingCurrent.get(command.vin) === chargingCurrent
+		) {
+			this.chargingCurrent.delete(command.vin);
+		}
+		await this.handleError(key, entry, result.error, sentVehicleDependentParameters || changingCurrent);
 	}
 
 	/**
@@ -677,9 +716,11 @@ export class CommandQueue {
 			? 'chargingLimit'
 			: def.setting === 'mode'
 				? 'chargingMode'
-				: def.setting === 'profile'
-					? `chargingProfiles.${def.profileId}`
-					: def.part;
+				: def.setting === 'current'
+					? 'chargingCurrent'
+					: def.setting === 'profile'
+						? `chargingProfiles.${def.profileId}`
+						: def.part;
 		try {
 			this.onConfirmation?.(command.vin, {
 				channel,
@@ -876,7 +917,10 @@ export class CommandQueue {
 	 * @returns Reported boolean or numeric target, or undefined before the first poll.
 	 */
 	private currentValue(command: ParsedCommand): boolean | number | string | undefined {
-		const block = this.blocks.get(command.vin)?.get(command.def.part);
+		const block =
+			command.action === 'current'
+				? this.chargingCurrent.get(command.vin)?.block
+				: this.blocks.get(command.vin)?.get(command.def.part);
 		if (!block) {
 			return undefined;
 		}
@@ -907,6 +951,9 @@ export class CommandQueue {
 		}
 		if (def.setting === 'mode') {
 			return typeof current === 'string' ? current : undefined;
+		}
+		if (def.setting === 'current') {
+			return typeof current === 'string' || typeof current === 'number' ? current : undefined;
 		}
 		if (def.numeric) {
 			return typeof current === 'number' ? current : undefined;

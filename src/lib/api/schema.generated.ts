@@ -147,6 +147,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vehicles/{vin}/charging/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets the charging current for a given vehicle.
+         * @description Send exactly one of `chargingCurrent` and `maxChargingCurrentAmpere`. Use the field listed in the vehicle's `setChargingCurrent` operation under `vehicleDependentParameters`.
+         */
+        put: operations["setChargingCurrent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vehicles/{vin}/charging/limit": {
         parameters: {
             query?: never;
@@ -341,6 +361,20 @@ export interface components {
             isVehicleInSavedLocation: boolean;
             settings?: components["schemas"]["ChargingSettings"];
             status?: components["schemas"]["ChargingStatus"];
+        };
+        /** @description Set exactly one field. Use the field listed in the vehicle's `setChargingCurrent` operation under `vehicleDependentParameters`. */
+        ChargingCurrent: {
+            /**
+             * @description Charging current setting. Allowed values are REDUCED and MAXIMUM.
+             * @example MAXIMUM
+             */
+            chargingCurrent?: string;
+            /**
+             * Format: int32
+             * @description Maximum charging current in amperes. Allowed values are 5, 10, 13, and 32.
+             * @example 10
+             */
+            maxChargingCurrentAmpere?: number;
         };
         /** @description Charging limit to set for the vehicle. */
         ChargingLimit: {
@@ -819,7 +853,7 @@ export interface components {
         /** @description A request body field of an operation whose support depends on the vehicle. */
         VehicleDependentParameter: {
             /**
-             * @description Name of the request body field. Additional values may be added over time. Possible values are:   * targetTemperature - of `startAuxiliaryHeating`, when the vehicle can set the target     temperature of its auxiliary heating   * startMode - of `startAuxiliaryHeating`, when the vehicle can choose the start mode     of its auxiliary heating
+             * @description Name of the request body field. Additional values may be added over time. Possible values are:   * targetTemperature - of `startAuxiliaryHeating`, when the vehicle can set the target     temperature of its auxiliary heating   * startMode - of `startAuxiliaryHeating`, when the vehicle can choose the start mode     of its auxiliary heating   * chargingCurrent - of `setChargingCurrent`, when the vehicle accepts the     `REDUCED` or `MAXIMUM` value   * maxChargingCurrentAmpere - of `setChargingCurrent`, when the vehicle accepts a     limit in amperes
              * @example targetTemperature
              */
             name: string;
@@ -840,11 +874,16 @@ export interface components {
         /** @description A remote operation the vehicle supports. Additional fields (e.g. the current availability state of the operation) may be added in the future. */
         VehicleOperation: {
             /**
-             * @description Identifies the operation; matches the `operationId` of the corresponding endpoint of this API. Additional values may be added over time. Possible values are:   * startCharging   * stopCharging   * setChargingLimit   * setChargeMode   * updateChargingProfile   * startAirConditioning   * stopAirConditioning   * startAuxiliaryHeating   * stopAuxiliaryHeating   * startActiveVentilation   * stopActiveVentilation
+             * @description Identifies the operation; matches the `operationId` of the corresponding endpoint of this API. Additional values may be added over time. Possible values are:   * startCharging   * stopCharging   * setChargingCurrent   * setChargingLimit   * setChargeMode   * updateChargingProfile   * startAirConditioning   * stopAirConditioning   * startAuxiliaryHeating   * stopAuxiliaryHeating   * startActiveVentilation   * stopActiveVentilation
              * @example startCharging
              */
             name: string;
-            /** @description Request body fields of the operation whose support depends on the vehicle. A field is listed when the vehicle supports it; send it only then. Fields of the operation that are not vehicle-dependent are never listed and are always accepted. The list is empty when the operation has no such field or the vehicle supports none of them. */
+            /**
+             * @description Whether the request of the operation needs the S-PIN of the user.   * true - the request must carry the S-PIN in the field `spin`   * false - the request does not need the S-PIN  The value is set by the operation. In this version, only `startAuxiliaryHeating` has requiresSpin true.
+             * @example false
+             */
+            requiresSpin: boolean;
+            /** @description Request body fields of the operation whose support depends on the vehicle. A field is listed when the vehicle supports it; send it only then. Fields of the operation that are not vehicle-dependent are never listed and are always accepted. The list is empty when the operation has no such field, the vehicle supports none of them, or the vehicle data needed to tell which of them it supports could not be retrieved at the moment. */
             vehicleDependentParameters: components["schemas"]["VehicleDependentParameter"][];
         };
         /** @description The vehicle with all available data, and a summary of errors that occurred while the data was gathered. */
@@ -1698,6 +1737,112 @@ export interface operations {
             };
             /** @description The charging profile id in the URL does not match the id in the request body. */
             412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The vehicle cannot execute the operation. The problem type is https://public.api.connect.skoda-auto.cz/problems/operation-not-supported when the vehicle lacks the capability the operation needs (e.g. a vehicle without a high-voltage battery cannot charge), or https://public.api.connect.skoda-auto.cz/problems/operation-disabled when it has the capability but the capability is currently disabled (e.g. revoked consent, expired license, workshop mode). Retrying does not help in either case. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Too many requests; retry after the period indicated by the `Retry-After` header. The `type` member tells the two possible causes apart:   * https://public.api.connect.skoda-auto.cz/problems/rate-limit-exceeded - the rate limit for the API key has been exceeded.   * https://public.api.connect.skoda-auto.cz/problems/vehicle-not-accepting-requests - the vehicle itself declined the operation, for example to limit how often it executes requests or because its battery level is too low.  The `RateLimit-*` headers describe the quota on every response, so they do not tell the two apart - the request that uses up the last of the quota can be the one the vehicle declines. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unexpected internal application error. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Service temporarily unavailable (e.g. the API key could not be validated). Retry after the period indicated by the `Retry-After` header. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Operation timeout. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    setChargingCurrent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Unique VIN of the vehicle. */
+                vin: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChargingCurrent"];
+            };
+        };
+        responses: {
+            /** @description Request to set the charging current was performed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request (e.g. an unknown `include` value or a malformed request body). When a request parameter is rejected, the problem carries the extension members `parameter`, `rejectedValue` and `allowedValues` identifying what to fix. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unauthorized. If the API key has expired the problem type is https://public.api.connect.skoda-auto.cz/problems/api-key-expired. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Forbidden. The `type` member tells the two causes apart:   * https://public.api.connect.skoda-auto.cz/problems/api-key-not-authorized - the API key does not cover the vehicle in the request path.   * https://public.api.connect.skoda-auto.cz/problems/operation-not-authorized - the key covers the vehicle, but the vehicle refused the operation for the user it belongs to. A user lacking the rights for an operation is normally answered with `422` before the operation is sent, so this is the rare case where the rights changed, or could not be checked, in between. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No vehicle found for the given VIN. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -542,6 +542,87 @@ describe('commands/CommandQueue => Soll-Zustand, Coalescing, TTL', () => {
 		});
 	});
 
+	describe('charging current', () => {
+		const levelPath = `${DEFAULT_VIN}.charging.settings.maxChargeCurrentAc`;
+		const amperePath = `${DEFAULT_VIN}.charging.settings.maxChargeCurrentAcAmpere`;
+		const advertise = (...fields: string[]): void => {
+			mock.vehicleState.operations = [
+				{
+					name: 'setChargingCurrent',
+					requiresSpin: false,
+					vehicleDependentParameters: fields.map(name => ({ name })),
+				},
+			];
+		};
+
+		for (const { field, path, value, state } of [
+			{ field: 'chargingCurrent', path: levelPath, value: 'REDUCED', state: 'maxChargeCurrentAc' },
+			{ field: 'maxChargingCurrentAmpere', path: amperePath, value: 13, state: 'maxChargeCurrentAcAmpere' },
+		]) {
+			it(`sends and confirms the advertised ${field} through the current endpoint`, async () => {
+				advertise(field);
+				await feedPoll();
+				mock.requests.length = 0;
+				await queue.submit(path, value);
+				expect(last()).to.include({ name: 'charging.current', result: 'SENT' });
+				expect(mock.requests).to.have.length(1);
+				expect(mock.requests[0]).to.include({
+					method: 'PUT',
+					path: `/api/v1/vehicles/${DEFAULT_VIN}/charging/current`,
+				});
+				expect(mock.vehicleState.charging.settings[state]).to.equal(value);
+				expect(verified).to.deep.equal([DEFAULT_VIN]);
+				expect(confirmations.at(-1)?.confirmation).to.include({
+					channel: 'chargingCurrent',
+					status: 'WAITING',
+				});
+				clock++;
+				mock.vehicleState.charging.carCapturedTimestamp = new Date(clock).toISOString();
+				await feedPoll();
+				expect(confirmations.at(-1)?.confirmation).to.include({
+					channel: 'chargingCurrent',
+					status: 'CONFIRMED',
+				});
+				await queue.submit(path, value);
+				expect(last().result).to.equal('COALESCED');
+				expect(mock.requests).to.have.length(2);
+			});
+		}
+
+		it('rejects invalid input and an unadvertised representation without making requests', async () => {
+			await queue.submit(levelPath, 'REDUCED');
+			expect(last().result).to.equal('FAILED');
+			advertise('maxChargingCurrentAmpere');
+			await feedPoll();
+			mock.requests.length = 0;
+			await queue.submit(levelPath, 'REDUCED');
+			expect(last().result).to.equal('FAILED');
+			for (const value of [6, 14, '13', null]) {
+				await queue.submit(amperePath, value);
+				expect(last().result).to.equal('FAILED');
+			}
+			expect(mock.requests).to.have.length(0);
+		});
+
+		it('rechecks the advertised field before trying a queued command', async () => {
+			advertise('chargingCurrent');
+			await feedPoll();
+			quota.recordResponse({
+				consumedQuota: true,
+				rateLimit: { limit: 20, remaining: 0, resetInSeconds: 60 },
+			});
+			await queue.submit(levelPath, 'REDUCED');
+			expect(last().result).to.equal('QUEUED');
+			advertise('maxChargingCurrentAmpere');
+			queue.updateFromResponse(DEFAULT_VIN, { vehicle: structuredClone(mock.vehicleState) });
+			mock.requests.length = 0;
+			clock += 61_000;
+			await queue.tick();
+			expect(last().result).to.equal('FAILED');
+			expect(mock.requests).to.have.length(0);
+		});
+	});
+
 	describe('charging limit', () => {
 		it('sends the limit via PUT, acknowledges it and schedules verification', async () => {
 			await queue.submit(`${DEFAULT_VIN}.charging.settings.targetStateOfChargeInPercent`, 90);
@@ -1028,6 +1109,7 @@ describe('commands/CommandQueue => Soll-Zustand, Coalescing, TTL', () => {
 					operations: [
 						{
 							name: 'startAuxiliaryHeating',
+							requiresSpin: true,
 							vehicleDependentParameters: [{ name: 'targetTemperature' }, { name: 'startMode' }],
 						},
 					],

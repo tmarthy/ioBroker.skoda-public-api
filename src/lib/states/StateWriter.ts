@@ -28,10 +28,12 @@ import type { VehicleResponse } from '../api/types';
 import { POLLING_REASONS, type PollingStatus } from '../scheduler/pollingStatus';
 import { CONFIRMATION_STATUSES, type CommandConfirmation } from '../commands/confirmation';
 import {
+	CHARGING_CURRENT_SETTINGS,
 	CHARGING_LIMIT_PATH,
 	CHARGING_MODE_PATH,
 	COMMAND_DEFS,
 	COMMAND_RESULTS,
+	chargingCurrentParameters,
 	reportedActivity,
 	type CommandReport,
 } from './commandDefs';
@@ -126,6 +128,7 @@ export class StateWriter {
 	private readonly createdObjects = new Set<string>();
 	/** Davon die Zustaende, fuer die Markierung fehlender Teile. */
 	private readonly createdStates = new Set<string>();
+	private readonly chargingCurrentWritable = new Map<string, boolean>();
 	/** Zustaende, die gerade als "nicht gut" markiert sind. */
 	private readonly staleStates = new Set<string>();
 	/** Bereits gemeldete unbekannte Pfade - eine Warnung je Pfad genuegt. */
@@ -220,7 +223,7 @@ export class StateWriter {
 			}
 			const id = fullId.slice(start);
 			if (
-				/^(charging|airConditioning|auxiliaryHeating|activeVentilation|chargingLimit|chargingMode|chargingProfiles\.-?\d+)\.status$/.test(
+				/^(charging|airConditioning|auxiliaryHeating|activeVentilation|chargingLimit|chargingMode|chargingCurrent|chargingProfiles\.-?\d+)\.status$/.test(
 					id.slice(prefix.length),
 				)
 			) {
@@ -344,6 +347,7 @@ export class StateWriter {
 
 			await this.writeParkingPositionShortcut(vin, vehicle);
 			await this.writeCommandStates(vin, vehicle);
+			await this.syncChargingCurrentControls(vin, response);
 			await this.writeInfo(vin, vehicle, response);
 			await this.markMissingParts(vin, response);
 		} finally {
@@ -971,6 +975,48 @@ export class StateWriter {
 			if (active !== undefined) {
 				await this.writeValue(enabledId, active);
 			}
+		}
+	}
+
+	/**
+	 * Updates writability when the vehicle's advertised charging-current parameters change.
+	 *
+	 * @param vin Fahrgestellnummer.
+	 * @param response Latest vehicle data and its per-part errors.
+	 */
+	private async syncChargingCurrentControls(vin: string, response: VehicleResponse): Promise<void> {
+		const parameters = chargingCurrentParameters(response);
+		for (const setting of CHARGING_CURRENT_SETTINGS) {
+			const path = `charging.${setting.statePath}`;
+			const id = `${vin}.${path}`;
+			const write = parameters.has(setting.field);
+			if (this.chargingCurrentWritable.get(id) === write) {
+				continue;
+			}
+			const existing = await this.api.getObjectAsync(id);
+			const states = Object.fromEntries(setting.values.map(value => [String(value), String(value)]));
+			if (!existing && write) {
+				for (const channel of ['charging', 'charging.settings']) {
+					await this.ensureChannel(
+						vin,
+						channel,
+						localizedObjectName(channel, generatedChannels[channel] ?? channel),
+					);
+				}
+				const common = this.commonFor(path, setting.values[0]);
+				await this.api.setObjectNotExistsAsync(id, {
+					type: 'state',
+					common: { ...common, write, states },
+					native: {},
+				});
+			} else if (
+				existing?.type === 'state' &&
+				(existing.common.write !== write ||
+					(write && canonicalJson(existing.common.states) !== canonicalJson(states)))
+			) {
+				await this.api.extendObjectAsync(id, { common: write ? { write, states } : { write } });
+			}
+			this.chargingCurrentWritable.set(id, write);
 		}
 	}
 

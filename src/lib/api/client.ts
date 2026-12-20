@@ -23,6 +23,7 @@ import {
 } from './errors';
 import { createSanitizer, type Sanitizer } from './sanitize';
 import type {
+	ChargingCurrent,
 	ChargingLimit,
 	ChargeMode,
 	ChargingProfile,
@@ -74,11 +75,12 @@ export interface ApiMeta {
 /** Ergebnis eines Requests: Nutzdaten oder Fehler, in beiden Faellen mit `meta`. */
 export type ApiResult<T> = { ok: true; data: T; meta: ApiMeta } | { ok: false; error: ApiError; meta: ApiMeta };
 
-/** Request bodies for climate commands and charging limits. */
+/** Request bodies for climate commands and charging settings. */
 export type CommandBody =
 	| StartAirConditioningConfiguration
 	| StartAuxiliaryHeatingConfiguration
 	| ChargingLimit
+	| ChargingCurrent
 	| ChargeMode
 	| ChargingProfile;
 

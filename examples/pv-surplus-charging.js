@@ -8,10 +8,9 @@
  *
  * Was dieses Skript beachtet, und warum:
  *
- * 1. **Die API kann den Ladestrom nicht setzen.** Geregelt wird nur ein/aus
- *    (Bang-Bang). Damit das ueberhaupt zum Ueberschuss passt, muss der AC-Ladestrom
- *    in der MySkoda-App auf REDUCED stehen - sonst zieht das Fahrzeug mehr, als eine
- *    kleine Anlage je liefert.
+ * 1. **Die Vorlage schaltet das Laden ein und aus.** Stelle einen zum erwarteten
+ *    Ueberschuss passenden AC-Ladestrom ein, etwa REDUCED. Nutze dazu den vom
+ *    Fahrzeug unterstuetzten Datenpunkt, die MySkoda-App oder ein Ladeprofil.
  * 2. **20 Requests pro Stunde.** Jeder Schaltvorgang kostet zwei davon (Befehl plus
  *    Verifikations-Poll). Deshalb: Hysterese, Verzoegerungen, Mindestlaufzeiten und
  *    eine harte Obergrenze fuer Schaltvorgaenge pro Stunde.

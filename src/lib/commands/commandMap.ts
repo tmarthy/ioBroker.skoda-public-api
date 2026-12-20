@@ -19,6 +19,8 @@ import type {
 	VehicleOperation,
 } from '../api/types';
 import {
+	CHARGING_CURRENT_DEF,
+	CHARGING_CURRENT_SETTINGS,
 	CHARGING_LIMIT_DEF,
 	CHARGING_LIMIT_PATH,
 	CHARGING_MODE_DEF,
@@ -63,7 +65,20 @@ export interface ParsedCommand {
 export function parseCommandState(relativeId: string, value: unknown): ParsedCommand | undefined {
 	const parts = relativeId.split('.');
 	const [vin, ...path] = parts;
-	if (path.join('.') === CHARGING_MODE_PATH) {
+	const statePath = path.join('.');
+	const currentSetting = CHARGING_CURRENT_SETTINGS.find(setting => `charging.${setting.statePath}` === statePath);
+	if (currentSetting) {
+		return {
+			vin,
+			def: { ...CHARGING_CURRENT_DEF, statePath: currentSetting.statePath },
+			action: 'current',
+			desired: typeof value === 'string' || typeof value === 'number' ? value : '',
+			viaSwitch: true,
+			statePath,
+			name: 'charging.current',
+		};
+	}
+	if (statePath === CHARGING_MODE_PATH) {
 		return {
 			vin,
 			def: CHARGING_MODE_DEF,
@@ -98,11 +113,11 @@ export function parseCommandState(relativeId: string, value: unknown): ParsedCom
 			action: 'profile',
 			desired,
 			viaSwitch: true,
-			statePath: path.join('.'),
+			statePath,
 			name: `chargingProfiles.${id}.update`,
 		};
 	}
-	if (path.join('.') === CHARGING_LIMIT_PATH) {
+	if (statePath === CHARGING_LIMIT_PATH) {
 		return {
 			vin,
 			def: CHARGING_LIMIT_DEF,
@@ -165,6 +180,8 @@ export interface CommandBodyContext {
 	block?: Record<string, unknown>;
 	/** The parameters advertised for starting auxiliary heating in the last poll. */
 	auxiliaryHeatingParameters?: readonly VehicleOperation['vehicleDependentParameters'][number][];
+	/** Request fields advertised for changing the charging current. */
+	chargingCurrentParameters?: ReadonlySet<string>;
 	/**
 	 * S-PIN aus der Instanzkonfiguration.
 	 *
@@ -193,6 +210,25 @@ export interface CommandBodyResult {
  * @returns Der Koerper, oder die Beanstandung.
  */
 export function buildCommandBody(command: ParsedCommand, context: CommandBodyContext): CommandBodyResult {
+	if (command.action === 'current') {
+		const setting = CHARGING_CURRENT_SETTINGS.find(setting => setting.statePath === command.def.statePath);
+		if (!setting || !context.chargingCurrentParameters?.has(setting.field)) {
+			return {
+				problem:
+					'Charging current setting is not advertised as available by the vehicle. Refresh vehicle data first.',
+			};
+		}
+		if (setting.field === 'chargingCurrent') {
+			const level = setting.values.find(level => level === command.desired);
+			return level !== undefined
+				? { body: { chargingCurrent: level } }
+				: { problem: 'Charging current must be REDUCED or MAXIMUM.' };
+		}
+		const ampere = setting.values.find(ampere => ampere === command.desired);
+		return ampere !== undefined
+			? { body: { maxChargingCurrentAmpere: ampere } }
+			: { problem: 'Charging current must be 5, 10, 13 or 32 amperes.' };
+	}
 	if (command.action === 'mode') {
 		const value = command.desired;
 		if (typeof value !== 'string' || !CHARGE_MODES.some(mode => mode === value)) {

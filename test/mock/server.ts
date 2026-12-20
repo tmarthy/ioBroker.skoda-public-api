@@ -449,7 +449,9 @@ export class MockSkodaApi {
 			return;
 		}
 
-		const match = /^\/api\/v1\/vehicles\/([^/]+)(?:\/([^/]+)\/(start|stop|limit|mode|-?\d+))?$/.exec(url.pathname);
+		const match = /^\/api\/v1\/vehicles\/([^/]+)(?:\/([^/]+)\/(start|stop|limit|mode|current|-?\d+))?$/.exec(
+			url.pathname,
+		);
 		if (!match) {
 			this.sendProblem(res, req, PROBLEMS['not-found'], url.pathname);
 			return;
@@ -609,7 +611,10 @@ export class MockSkodaApi {
 		domain: string,
 		action: string,
 	): Promise<void> {
-		if (req.method === 'PUT' && ((domain === 'charging' && action === 'mode') || domain === 'charging-profiles')) {
+		if (
+			req.method === 'PUT' &&
+			((domain === 'charging' && (action === 'mode' || action === 'current')) || domain === 'charging-profiles')
+		) {
 			let raw = '';
 			for await (const chunk of req) {
 				raw += String(chunk);
@@ -622,7 +627,29 @@ export class MockSkodaApi {
 				return;
 			}
 			let apply: () => void;
-			if (domain === 'charging') {
+			if (domain === 'charging' && action === 'current') {
+				const charging = this.vehicle.charging;
+				const fields = this.vehicle.operations?.find(
+					(operation: { name: string }) => operation.name === 'setChargingCurrent',
+				)?.vehicleDependentParameters;
+				const [field, ...extra] = Object.keys(body ?? {});
+				const supported = fields?.some((parameter: { name: string }) => parameter.name === field);
+				const value = body?.[field];
+				const setting =
+					field === 'chargingCurrent' && ['REDUCED', 'MAXIMUM'].includes(value)
+						? 'maxChargeCurrentAc'
+						: field === 'maxChargingCurrentAmpere' && [5, 10, 13, 32].includes(value)
+							? 'maxChargeCurrentAcAmpere'
+							: undefined;
+				if (!charging?.settings || !supported || extra.length > 0 || !setting) {
+					this.send(res, req, 400, {}, { consumesQuota: true });
+					return;
+				}
+				apply = () => {
+					charging.settings[setting] = value;
+					charging.carCapturedTimestamp = new Date(this.options.now()).toISOString();
+				};
+			} else if (domain === 'charging') {
 				if (!this.vehicle.charging?.settings?.availableChargeModes?.includes(body?.chargeMode)) {
 					this.send(res, req, 400, {}, { consumesQuota: true });
 					return;

@@ -13,6 +13,7 @@ import { VehicleQuotaManager } from './lib/quota/VehicleQuotaManager';
 import { KeyExpiryWatcher } from './lib/notifications/keyExpiry';
 import { PollScheduler } from './lib/scheduler/PollScheduler';
 import { StateWriter } from './lib/states/StateWriter';
+import { CHARGING_CURRENT_SETTINGS } from './lib/states/commandDefs';
 import { Lifecycle, ShutdownError } from './lib/lifecycle';
 import { completeConnectionName } from './lib/instanceMetadata';
 import { translateFallback, translated } from './lib/i18n';
@@ -123,11 +124,12 @@ class SkodaPublicApi extends utils.Adapter {
 			quota,
 			vins: settings.vins,
 			onVehicleData: async (vin, response) => {
-				await writer.write(vin, response);
 				// Dieselbe Antwort traegt den Ist-Zustand fuer die Idempotenz und die
 				// Zieltemperatur fuer den Koerper von `air-conditioning/start`.
 				this.lifecycle.check();
 				this.queue?.updateFromResponse(vin, response);
+				await writer.write(vin, response);
+				this.lifecycle.check();
 				await this.profileEditor?.observe(vin, response);
 			},
 			log: this.log,
@@ -199,6 +201,9 @@ class SkodaPublicApi extends utils.Adapter {
 		this.subscribeStates('*.stop');
 		this.subscribeStates('*.charging.settings.targetStateOfChargeInPercent');
 		this.subscribeStates('*.charging.settings.preferredChargeMode');
+		for (const setting of CHARGING_CURRENT_SETTINGS) {
+			this.subscribeStates(`*.charging.${setting.statePath}`);
+		}
 		this.subscribeStates('*.chargingProfiles.profiles.*.configurationJson');
 		this.subscribeStates('*.chargingProfiles.profiles.*.edit.*');
 

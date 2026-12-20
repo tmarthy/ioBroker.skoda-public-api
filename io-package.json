@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "skoda-public-api",
-    "version": "0.1.13",
+    "version": "0.1.14",
     "news": {
+      "0.1.14": {
+        "en": "Updated the MyŠkoda API specification and added vehicle-dependent AC charging current control.",
+        "de": "MyŠkoda-API-Spezifikation aktualisiert und fahrzeugabhängige Steuerung des AC-Ladestroms ergänzt.",
+        "ru": "Обновлена спецификация MyŠkoda API и добавлено управление током зарядки переменного тока с учётом возможностей автомобиля.",
+        "pt": "Atualizada a especificação da API MyŠkoda e adicionado o controlo da corrente de carregamento AC conforme o veículo.",
+        "nl": "De MyŠkoda-API-specificatie bijgewerkt en voertuigafhankelijke regeling van de AC-laadstroom toegevoegd.",
+        "fr": "Mise à jour de la spécification de l’API MyŠkoda et ajout du réglage du courant de recharge CA selon le véhicule.",
+        "it": "Aggiornata la specifica dell’API MyŠkoda e aggiunta la regolazione della corrente di ricarica CA in base al veicolo.",
+        "es": "Actualizada la especificación de la API de MyŠkoda y añadido el control de la corriente de carga de CA según el vehículo.",
+        "pl": "Zaktualizowano specyfikację API MyŠkoda i dodano sterowanie prądem ładowania AC zależnie od pojazdu.",
+        "uk": "Оновлено специфікацію API MyŠkoda й додано керування струмом заряджання змінним струмом залежно від автомобіля.",
+        "zh-cn": "更新了 MyŠkoda API 规范，并添加了按车辆能力设置交流充电电流的功能。"
+      },
       "0.1.13": {
         "en": "Added MyŠkoda API 1.2.0 charging error diagnostics and vehicle-dependent auxiliary heating parameters.",
         "de": "Ladefehlerdiagnose und fahrzeugabhängige Standheizungsparameter aus MyŠkoda API 1.2.0 ergänzt.",
@@ -80,19 +93,6 @@
         "pl": "Ustabilizowano CI w Windows, zachowując testy kontrolera Compact Mode na systemach Unix.",
         "uk": "Стабілізовано CI у Windows зі збереженням перевірки контролера Compact Mode на Unix-системах.",
         "zh-cn": "稳定了 Windows CI，同时保留 Unix 主机上的 Compact Mode 控制器测试覆盖。"
-      },
-      "0.1.6": {
-        "en": "Limited adapter news to the seven entries supported by the repository builder",
-        "de": "Adapter-Neuigkeiten auf die sieben vom Repository-Builder unterstützten Einträge begrenzt",
-        "ru": "Новости адаптера ограничены семью записями, поддерживаемыми сборщиком репозитория",
-        "pt": "Notícias do adaptador limitadas às sete entradas suportadas pelo criador do repositório",
-        "nl": "Adapternieuws beperkt tot de zeven items die door de repositorybuilder worden ondersteund",
-        "fr": "Actualités de l’adaptateur limitées aux sept entrées prises en charge par le générateur du dépôt",
-        "it": "Notizie dell’adattatore limitate alle sette voci supportate dal generatore del repository",
-        "es": "Noticias del adaptador limitadas a las siete entradas compatibles con el generador del repositorio",
-        "pl": "Ograniczono aktualności adaptera do siedmiu wpisów obsługiwanych przez generator repozytorium",
-        "uk": "Новини адаптера обмежено сімома записами, які підтримує генератор репозиторію",
-        "zh-cn": "将适配器新闻限制为仓库构建器支持的七个条目"
       }
     },
     "titleLang": {

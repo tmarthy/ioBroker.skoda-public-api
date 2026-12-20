@@ -179,6 +179,11 @@ tests.integration(path.join(__dirname, '..'), {
 				harness = getHarness();
 				mock = new MockSkodaApi();
 				mock.vehicleState.charging.settings.availableChargeModes = ['MANUAL', 'TIMER'];
+				mock.vehicleState.operations = [{
+					name: 'setChargingCurrent',
+					requiresSpin: false,
+					vehicleDependentParameters: [{ name: 'chargingCurrent' }],
+				}];
 				mock.vehicleState.charging.status.plugConnectionState = 'DISCONNECTED';
 				mock.vehicleState.charging.status.plugLockState = 'UNLOCKED';
 				baseUrl = await mock.start();
@@ -406,6 +411,23 @@ tests.integration(path.join(__dirname, '..'), {
 
 			});
 
+			it('sets the charging current from the writable vehicle state', async function () {
+				this.timeout(30000);
+				const id = `${VEHICLE}.charging.settings.maxChargeCurrentAc`;
+				const object = harness.objects.getObjectAsync
+					? await harness.objects.getObjectAsync(id)
+					: await harness.objects.getObject(id);
+				expect(object.common).to.include({ write: true, type: 'string' });
+				await setState(harness, id, { val: 'REDUCED', ack: false });
+				await waitFor('charging current acceptance', async () => {
+					const state = await getState(harness, id);
+					return state?.val === 'REDUCED' && state.ack === true;
+				});
+				expect(mock.vehicleState.charging.settings.maxChargeCurrentAc).to.equal('REDUCED');
+				expect(mock.requests.filter(request => request.method === 'PUT' && request.path.endsWith('/charging/current'))).to.have.length(1);
+				mock.vehicleState.charging.carCapturedTimestamp = new Date(Date.now() + 5).toISOString();
+			});
+
 			it('liest den Ist-Zustand mit dem Verifikations-Poll nach', async function () {
 				this.timeout(90000);
 				await waitFor(
@@ -417,7 +439,7 @@ tests.integration(path.join(__dirname, '..'), {
 					85000,
 				);
 				await waitFor('confirmation from the existing verification poll', async () => {
-					for (const group of ['charging', 'chargingLimit', 'chargingMode', 'chargingProfiles.1']) {
+					for (const group of ['charging', 'chargingLimit', 'chargingMode', 'chargingCurrent', 'chargingProfiles.1']) {
 						if ((await getState(harness, `${VEHICLE}.info.commandConfirmation.${group}.status`))?.val !== 'CONFIRMED') {
 							return false;
 						}
@@ -428,7 +450,7 @@ tests.integration(path.join(__dirname, '..'), {
 				const confirmationObject = harness.objects.getObjectAsync ? await harness.objects.getObjectAsync(`${VEHICLE}.info.commandConfirmation.charging.status`) : await harness.objects.getObject(`${VEHICLE}.info.commandConfirmation.charging.status`);
 				expect(confirmationObject.common.states.CONFIRMED).to.equal('Passende neuere Fahrzeugdaten erkannt');
 				await waitFor('profile draft matches vehicle', async () => (await getState(harness, `${VEHICLE}.chargingProfiles.profiles.1.edit.dirty`))?.val === false);
-				expect(mock.requests).to.have.length(7); // Same baseline: 3 GETs, 1 POST and 3 PUTs.
+				expect(mock.requests).to.have.length(8); // 3 GETs, 1 POST and 4 PUTs.
 				expect(mock.requests.filter(request => request.method === 'GET')).to.have.length(3);
 				expect((await readState(harness, `${VEHICLE}.charging.settings.targetStateOfChargeInPercent`)).val).to.equal(90);
 				expect((await readState(harness, `${VEHICLE}.charging.settings.preferredChargeMode`)).val).to.equal('TIMER');

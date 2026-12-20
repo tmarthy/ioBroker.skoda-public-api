@@ -40,6 +40,7 @@ export type ChargingTime = Schemas['ChargingTime'];
 export type Timer = Schemas['Timer'];
 export type VehicleOperation = Schemas['VehicleOperation'];
 export type ChargingLimit = Schemas['ChargingLimit'];
+export type ChargingCurrent = Schemas['ChargingCurrent'];
 export type ChargeMode = Schemas['ChargeMode'];
 
 export type StartAirConditioningConfiguration = Schemas['StartAirConditioningConfiguration'];
@@ -70,4 +71,4 @@ export const VEHICLE_PARTS = [
 export const COMMAND_DOMAINS = ['charging', 'air-conditioning', 'auxiliary-heating', 'active-ventilation'] as const;
 
 export type CommandDomain = (typeof COMMAND_DOMAINS)[number] | 'charging-profiles';
-export type CommandAction = 'start' | 'stop' | 'limit' | 'mode' | 'profile';
+export type CommandAction = 'start' | 'stop' | 'limit' | 'mode' | 'current' | 'profile';

@@ -11,13 +11,15 @@
  * kein Schalter angelegt. Fuer den Enyaq heisst das vier nutzbare Befehle statt acht -
  * Standheizung und aktive Belueftung liefert er gar nicht erst.
  */
-import type { CommandDomain, VehiclePart } from '../api/types';
+import { vehicleErrors } from '../api/client';
+import { partFromErrorType } from '../api/parts';
+import type { CommandDomain, VehiclePart, VehicleResponse } from '../api/types';
 import type { ObjectNameKey } from '../i18n';
 
 /** Was eine steuerbare Domaene ausmacht. */
 export interface CommandDomainDef {
 	/** Additional independently queued charging settings. */
-	setting?: 'mode' | 'profile';
+	setting?: 'mode' | 'current' | 'profile';
 	/** Profile identity for an atomic profile update. */
 	profileId?: number;
 	/** Numeric target setting, independently queued from start/stop. */
@@ -179,6 +181,41 @@ export const CHARGING_MODE_DEF: CommandDomainDef = {
 	label: 'Charging on/off',
 	labelDe: 'Laden ein/aus',
 };
+
+export const CHARGING_CURRENT_SETTINGS = [
+	{ statePath: 'settings.maxChargeCurrentAc', field: 'chargingCurrent', values: ['REDUCED', 'MAXIMUM'] },
+	{
+		statePath: 'settings.maxChargeCurrentAcAmpere',
+		field: 'maxChargingCurrentAmpere',
+		values: [5, 10, 13, 32],
+	},
+] as const;
+
+export const CHARGING_CURRENT_DEF: CommandDomainDef = {
+	...CHARGING_MODE_DEF,
+	statePath: CHARGING_CURRENT_SETTINGS[0].statePath,
+	setting: 'current',
+};
+
+/**
+ * Fields the vehicle currently advertises for the charging-current operation.
+ *
+ * @param response Latest vehicle data and its per-part errors.
+ */
+export function chargingCurrentParameters(response: VehicleResponse): ReadonlySet<string> {
+	const operations = response.vehicle.operations;
+	if (
+		!Array.isArray(operations) ||
+		vehicleErrors(response).some(error => partFromErrorType(error.type) === 'operations')
+	) {
+		return new Set();
+	}
+	const operation = operations.find(operation => operation?.name === 'setChargingCurrent');
+	const parameters = operation?.vehicleDependentParameters;
+	return operation?.requiresSpin !== true && Array.isArray(parameters)
+		? new Set(parameters.flatMap(parameter => (typeof parameter?.name === 'string' ? [parameter.name] : [])))
+		: new Set();
+}
 
 /**
  * Independent queue identity for each complete charging profile.
